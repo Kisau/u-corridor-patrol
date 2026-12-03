@@ -4,6 +4,7 @@ import math
 import time
 
 import rclpy
+from rclpy.signals import SignalHandlerOptions
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
@@ -66,6 +67,7 @@ class CorridorPatrolNode(Node):
         self.last_odom_stamp = None
         self.last_command = (0.0, 0.0)
         self.armed = False
+        self.disarm_reason = 'NOT_ARMED'
         self.cmd_pub = self.create_publisher(Twist, self.p['cmd_vel_topic'], 10)
         self.status_pub = self.create_publisher(String, self.p['status_topic'], 10)
         self.create_subscription(LaserScan, self.p['scan_topic'], self._on_scan,
@@ -153,6 +155,7 @@ class CorridorPatrolNode(Node):
         self.fsm = UCorridorFSM(self.p['side_length'], self.p['top_length'],
                                 self.p['speed'], self.p['max_angular_speed'])
         self.armed = True
+        self.disarm_reason = ''
         response.success = True
         response.message = 'Armed at A. Patrol begins; call stop service or Ctrl-C to stop.'
         self.get_logger().warning(response.message)
@@ -160,6 +163,7 @@ class CorridorPatrolNode(Node):
 
     def _stop(self, _request, response):
         self.armed = False
+        self.disarm_reason = 'OPERATOR_STOP'
         self._publish_zero()
         response.success, response.message = True, 'Disarmed and zero velocity published.'
         self.get_logger().warning(response.message)
@@ -182,6 +186,8 @@ class CorridorPatrolNode(Node):
     def _tick(self):
         if not self.armed:
             self._publish_zero()
+            self.status_pub.publish(String(data=json.dumps(
+                {'state': 'DISARMED', 'reason': self.disarm_reason})))
             return
         fault = self._sensor_fault()
         if fault:
@@ -226,6 +232,7 @@ class CorridorPatrolNode(Node):
 
     def _fail_stop(self, reason):
         self.armed = False
+        self.disarm_reason = reason
         self._publish_zero()
         self.get_logger().error(f'FAIL-STOP: {reason}; operator re-arm required.')
         self.status_pub.publish(String(data=json.dumps(
@@ -242,7 +249,7 @@ class CorridorPatrolNode(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     node = None
     try:
         node = CorridorPatrolNode()

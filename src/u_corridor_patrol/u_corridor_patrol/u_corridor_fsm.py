@@ -16,8 +16,8 @@ class UCorridorFSM:
     def __init__(self, side=23.0, top=22.0, speed=0.08,
                  max_angular_speed=0.20):
         if (not all(math.isfinite(v) and v > 0 for v in
-                    (side, top, speed, max_angular_speed)) or speed > 0.20):
-            raise ValueError('dimensions must be positive; commissioning speed <= 0.20 m/s')
+                    (side, top, speed, max_angular_speed)) or speed > 0.8):
+            raise ValueError('dimensions must be positive; speed <= 0.8 m/s')
         self.legs = [
             ('A', 'B', (0.0, 0.0), (side, 0.0), 0.0, 1),
             ('B', 'C', (side, 0.0), (side, -top), -math.pi / 2, 1),

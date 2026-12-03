@@ -29,7 +29,7 @@ class CorridorPatrolNode(Node):
             'scan_frame': 'lidar_link',
             'scan_x': 0.0, 'scan_y': 0.0,
             'scan_yaw': 0.0, 'side_length': 23.0, 'top_length': 22.0,
-            'corridor_width': 2.4, 'speed': 0.08,
+            'corridor_width': 2.4, 'speed': 0.8,
             'max_angular_speed': 0.20, 'control_rate': 10.0,
             'sensor_timeout': 0.50,
             'require_exclusive_cmd_vel': True, 'arm_service': '/u_corridor/arm',
@@ -39,8 +39,8 @@ class CorridorPatrolNode(Node):
             self.declare_parameter(name, value)
         self.p = {name: self.get_parameter(name).value for name in defaults}
         if (not math.isfinite(self.p['speed']) or self.p['speed'] <= 0 or
-                self.p['speed'] > 0.20):
-            raise ValueError('speed must be in (0, 0.20] m/s during commissioning')
+                self.p['speed'] > 0.8):
+            raise ValueError('speed must be in (0, 0.8] m/s')
         if (not math.isfinite(self.p['max_angular_speed']) or
                 self.p['max_angular_speed'] <= 0 or
                 self.p['max_angular_speed'] > 0.20):

@@ -1,0 +1,17 @@
+# ROS 2 / colcon build output
+build/
+install/
+log/
+logs/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# IDE / local environment files
+.vscode/
+.idea/
+.env
+.env.*
+!.env.example

@@ -1,0 +1,29 @@
+u_corridor_patrol:
+  ros__parameters:
+    # Hardware topics. Set scan_topic to the actual LaserScan topic from the LiDAR driver.
+    scan_topic: /scan
+    scan_frame: lidar_link
+    odom_topic: /odom
+    cmd_vel_topic: /cmd_vel
+    status_topic: /u_corridor/status
+    base_frame: base_link
+    odom_frame: odom
+    scan_x: 0.0
+    scan_y: 0.0
+    scan_yaw: 0.0
+
+    # Measure these on the real route. Defaults mirror the simulation only.
+    side_length: 23.0
+    top_length: 22.0
+    corridor_width: 2.4
+
+    # Conservative commissioning limits; bridge limits should be equal or lower.
+    speed: 0.08
+    max_angular_speed: 0.20
+    control_rate: 10.0
+    sensor_timeout: 0.50
+    require_exclusive_cmd_vel: true
+    arm_service: /u_corridor/arm
+    stop_service: /u_corridor/stop
+    # Arming assumes robot is physically at waypoint A, facing waypoint B.
+    start_acknowledgement: "UNVERIFIED"

@@ -1,21 +1,16 @@
+from pathlib import Path
+
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
-from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import PathJoinSubstitution, Command
 from launch_ros.actions import Node
-from launch_ros.parameter_descriptions import ParameterValue
-from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
-    description = PathJoinSubstitution([
-        FindPackageShare('u_corridor_patrol'), 'urdf',
-        'four_wheel_diff_bs_robot.urdf'])
-    slam_config = PathJoinSubstitution([
-        FindPackageShare('u_corridor_patrol'), 'config',
-        'slam_toolbox.yaml'])
-    slam_launch = PathJoinSubstitution([
-        FindPackageShare('slam_toolbox'), 'launch', 'online_async_launch.py'])
+    share = Path(get_package_share_directory('u_corridor_patrol'))
+    robot_description = (
+        share / 'urdf' / 'four_wheel_diff_bs_robot.urdf'
+    ).read_text(encoding='utf-8')
+    slam_config = str(share / 'config' / 'slam_toolbox.yaml')
 
     return LaunchDescription([
         Node(
@@ -23,12 +18,16 @@ def generate_launch_description():
             executable='robot_state_publisher',
             name='robot_state_publisher',
             output='screen',
-            parameters=[{'robot_description': ParameterValue(
-                Command(['cat ', description]), value_type=str)}]),
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(slam_launch),
-            launch_arguments={
-                'slam_params_file': slam_config,
-                'use_sim_time': 'false',
-            }.items()),
+            parameters=[{
+                'robot_description': robot_description,
+                'use_sim_time': False,
+            }],
+        ),
+        Node(
+            package='slam_toolbox',
+            executable='async_slam_toolbox_node',
+            name='slam_toolbox',
+            output='screen',
+            parameters=[slam_config, {'use_sim_time': False}],
+        ),
     ])

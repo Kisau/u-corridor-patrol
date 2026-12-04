@@ -18,7 +18,7 @@ u_corridor_patrol:
     corridor_width: 2.4
 
     # Conservative commissioning limits; bridge limits should be equal or lower.
-    speed: 0.8
+    speed: 0.5
     max_angular_speed: 0.20
     control_rate: 10.0
     sensor_timeout: 0.50

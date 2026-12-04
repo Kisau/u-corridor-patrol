@@ -4,6 +4,11 @@ install/
 log/
 logs/
 
+# External Humble source checkouts (see slam_toolbox.repos)
+src/slam_toolbox/
+src/navigation2/
+src/bond_core/
+
 # Python generated files
 __pycache__/
 *.py[cod]

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SLAM 即時地圖</title>
+<style>
+  body { margin: 0; padding: 24px; font: 16px system-ui, sans-serif; color: #18212b; background: #f3f5f7; }
+  h1 { margin: 0 0 8px; font-size: 24px; }
+  p { margin: 0 0 16px; }
+  #status { font-weight: 600; }
+  #map { display: block; max-width: 100%; width: auto; height: auto; background: #ccc; border: 1px solid #aeb7c0; image-rendering: pixelated; }
+  #details { margin-top: 12px; color: #4c5968; }
+</style>
+<h1>SLAM 即時地圖</h1>
+<p id="status">連接中…</p>
+<canvas id="map" aria-label="ROS /map 佔用格地圖"></canvas>
+<p id="details">白色：空閒　黑色：障礙　灰色：未知</p>
+<script>
+  const status = document.getElementById('status');
+  const details = document.getElementById('details');
+  const canvas = document.getElementById('map');
+  const context = canvas.getContext('2d');
+  let socket;
+
+  function connect() {
+    socket = new WebSocket('ws://localhost:9090');
+    socket.onopen = () => {
+      status.textContent = '已連線，等待 /map…';
+      socket.send(JSON.stringify({
+        op: 'subscribe', topic: '/map', type: 'nav_msgs/msg/OccupancyGrid',
+        throttle_rate: 500, queue_length: 1
+      }));
+    };
+    socket.onmessage = event => {
+      let packet;
+      try { packet = JSON.parse(event.data); } catch { return; }
+      if (packet.op !== 'publish' || packet.topic !== '/map') return;
+      const map = packet.msg;
+      const width = map.info.width;
+      const height = map.info.height;
+      if (!width || !height || !map.data || map.data.length !== width * height) {
+        status.textContent = '收到無效的 /map 資料';
+        return;
+      }
+      canvas.width = width;
+      canvas.height = height;
+      const image = context.createImageData(width, height);
+      let known = 0;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const value = map.data[y * width + x];
+          const shade = value < 0 ? 205 : 255 - Math.round(value * 2.55);
+          if (value >= 0) known++;
+          const offset = 4 * ((height - 1 - y) * width + x);
+          image.data[offset] = shade;
+          image.data[offset + 1] = shade;
+          image.data[offset + 2] = shade;
+          image.data[offset + 3] = 255;
+        }
+      }
+      context.putImageData(image, 0, 0);
+      canvas.style.width = `${Math.max(640, width * 3)}px`;
+      status.textContent = '正在顯示 /map';
+      details.textContent = `${width} × ${height} 格，解析度 ${map.info.resolution.toFixed(2)} m；已知格 ${known}。白色：空閒　黑色：障礙　灰色：未知。最後更新：${new Date().toLocaleTimeString()}`;
+    };
+    socket.onerror = () => { status.textContent = '無法連線 rosbridge（localhost:9090）'; };
+    socket.onclose = () => {
+      status.textContent = '連線中斷，正在重試…';
+      setTimeout(connect, 2000);
+    };
+  }
+  connect();
+</script>
+</html>

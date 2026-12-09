@@ -4,7 +4,7 @@
 
 ## 1. 目前專案狀態
 
-以下是 **2026-12-04 17:21（台灣時間）** 在 `robot-dev` 容器內確認的狀態；容器或節點重啟後，請重新執行第 3 節的檢查。
+以下是 **2026-12-09（台灣時間）** 在 `robot-dev` 容器內確認的狀態；容器或節點重啟後，請重新執行第 3 節的檢查。
 
 | 項目 | 目前狀態 |
 | --- | --- |
@@ -13,7 +13,7 @@
 | 建置 | `colcon build --symlink-install --packages-up-to wheeltec_uart_bridge u_corridor_patrol slam_toolbox` 已成功；`slam_toolbox` 與 `map_saver_cli` 可用 |
 | 雷射 | `/x10/lslidar_driver_node` 正在發布 `/x10/scan`，約 12 Hz，`frame_id=laser_link`；只有一個雷射 publisher |
 | 底盤 | `/wheeltec_uart_bridge` 已連接 `/dev/ttyACM0`，發布 `/odom` 約 20 Hz；只有一個 odom publisher |
-| 建圖 | `/slam_toolbox` 與 `/robot_state_publisher` 正在執行；`/map` 約 1 Hz，解析度 0.05 m，已有空閒與障礙格 |
+| 建圖 | `/slam_toolbox` 與 `/robot_state_publisher` 正在執行；`/map` 解析度 0.05 m，地圖資料可經 rosbridge 讀取 |
 | 速度與巡檢 | `/cmd_vel` 目前沒有 publisher；巡檢 FSM 沒有啟動 |
 
 目前地圖只證明**靜止狀態的雷射、odom、TF 與 SLAM 資料鏈正常**。尚未經移動、閉環與實測外參驗證，不能把它當作完整或已校正的地圖。
@@ -47,12 +47,12 @@ firefox file:///home/yu/ros2_ws/5floor_newproject/u-corridor-patrol/slam_live_ma
 
 頁面顯示即時 `/map`：白色為空閒、黑色為障礙、灰色為未知。它需要 `/slam_toolbox` 和 `localhost:9090` 的 rosbridge 都在運作。`slam_map_preview.png` 只是先前擷取的**靜態**預覽，不會更新。容器有 RViz2，但目前沒有連上圖形顯示；瀏覽器頁面是這台主機現成的即時檢視方式。
 
-若頁面顯示無法連線，先用 `ros2 node list` 確認是否已有 `/rosbridge_websocket`。只有它確實沒有執行時，才在新的容器終端啟動其獨立安裝環境：
+若頁面顯示無法連線，先在主機檢查 `systemctl status robot-rosbridge.service`，並在容器內確認 `/rosbridge_websocket`。該服務已設定開機啟動；若服務異常，可在主機執行 `sudo systemctl restart robot-rosbridge.service`。不要另外手動啟動第二份 rosbridge。
+
+rosbridge 和建圖節點必須使用相同的 DDS 設定；目前 rosbridge 服務使用 `rmw_fastrtps_cpp`。手動啟動建圖節點的每個終端也要設定：
 
 ```bash
-source /opt/ros/humble/install/setup.bash
-source /workspace/install_humble_rosbridge/local_setup.bash
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:=9090 address:=127.0.0.1
+export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 ```
 
 地圖資料在 ROS topic `/map`，不是未經儲存就會自動產生的圖片檔。建圖完成後請依第 5 節存檔。
@@ -65,6 +65,7 @@ ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:=9090 address:=
 docker exec -it robot-dev bash
 source /opt/ros/humble/install/setup.bash
 source /workspace/5floor_newproject/u-corridor-patrol/install/setup.bash
+export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 ros2 node list
 ```
 
@@ -97,6 +98,8 @@ ros2 run wheeltec_uart_bridge wheeltec_uart_bridge_node --ros-args --params-file
 ```
 
 bridge 日誌應顯示 `Connected to /dev/ttyACM0`。只保留一個 bridge。
+
+若主機已有 `/dev/ttyACM0`，但容器內沒有，通常是容器早於 USB 串口出現時啟動。先在主機確認 `ls -l /dev/ttyACM0` 的 major/minor 裝置編號；本機 2026-12-09 為 `166, 0`，可用 `docker exec -u root robot-dev mknod /dev/ttyACM0 c 166 0` 補入容器。下次容器重新建立或串口編號改變時，必須重新核對，不能盲用舊編號。
 
 ### C. SLAM 建圖
 
@@ -155,4 +158,38 @@ colcon build --symlink-install --packages-up-to wheeltec_uart_bridge u_corridor_
 source install/setup.bash
 ```
 
-新 checkout 若沒有 `src/slam_toolbox`、`src/navigation2`、`src/bond_core`，先依 [README_SLAM_MAPPING.md](README_SLAM_MAPPING.md) 與 `slam_toolbox.repos` 取得官方 Humble 來源和 Focal 相依，再建置；不要將 Jammy 套件混入這個 Focal 容器。
+新 checkout 若沒有 `src/slam_toolbox`、`src/navigation2`、`src/bond_core`，先用 `vcs import src --input slam_toolbox.repos` 取得 `.repos` 記錄的官方 Humble 分支來源。Navigation2 只需 `nav2_common`、`nav2_msgs`、`nav2_util`、`nav2_map_server`；在 `src/navigation2` 執行 `git sparse-checkout init --cone` 和 `git sparse-checkout set nav2_common nav2_msgs nav2_util nav2_map_server`，避免 colcon 掃描其他 Nav2 套件。`slam_toolbox` 原始碼內含 Karto SDK 和 Ceres solver；`bond_core` 提供 `bond`、`bondcpp`、`smclib`。
+
+這個 Ubuntu 20.04 Focal 容器不應混裝 Jammy 的 ROS deb。曾確認的 Focal 系統相依包括 `libsuitesparse-dev`、`libceres-dev`、`libtbb-dev`、`libgraphicsmagick++1-dev`、`graphicsmagick-libmagick-dev-compat`；新容器仍要依實際 rosdep 和 colcon 錯誤核對，不可假定已安裝。SLAM Toolbox 與 Nav2 map server 在此環境採 Humble 相容原始碼建置。
+
+## 7. 為何開機後節點會消失
+
+ROS 節點是執行中的程序，不會因為專案已建置就自動存在。目前主機的 `pig-pen-patrol.service` 雖為 enabled，但這次開機因 `dev-ttyACM0.device` 相依未就緒而沒有啟動；它的 drop-in 將啟動模式設為 `AUTO`，可能啟動巡檢與速度來源，**建圖時不要用它來恢復節點**。`robot-rosbridge.service` 是另一個獨立服務，只提供瀏覽器連線，不能代替雷射、底盤 bridge 或 SLAM。
+
+每次開機後，先確認容器、主機和容器內的串口，再依第 3 節檢查已有節點並只啟動缺少的部分。啟動後先確認 `/cmd_vel` 沒有非預期的 publisher；建圖期間不要啟動巡檢 FSM。若日後要改成開機自動建圖，應另做一個不啟動巡檢的服務，並處理 USB 串口晚於容器出現的情況。
+
+## 8. Odom、移動建圖與閉環驗證
+
+先在容器終端執行第 3 節的 `source` 與 `export RMW_IMPLEMENTATION=rmw_fastrtps_cpp`。用 `ros2 topic hz /odom` 確認約 20 Hz，並用 `ros2 topic echo /odom --once --field pose.pose` 記錄每次測試前後的位置與四元數；`ros2 run tf2_ros tf2_echo odom base_link` 可直接讀到 yaw 角。`ros2 topic echo /odom --once --field twist.twist` 可核對速度方向。這個 bridge 將控制板回傳的 `vx`、`wz` 積分為 odom，沒有融合 IMU 航向；比較時應使用原始 `/odom`，不要用受 SLAM 修正的 `map` 座標代替。
+
+1. **靜止：**車停穩後觀察 20–30 秒，`twist` 應趨近零，位置及角度不應持續明顯漂移。
+2. **直線：**在安全場地用已驗證的手動控制源低速前進已量好的 1 m，停穩後比較 odom 前後位置；再倒退 1 m 回到標記。前進距離可用 `sqrt((x1-x0)^2+(y1-y0)^2)` 計算。檢查正負方向、距離誤差及回到原點的殘差。
+3. **原地轉向：**在地面標出起始朝向，低速轉約 90°，停穩後比較實測角度與 `tf2_echo` 的 yaw 變化；再反方向轉回。檢查角度、方向及回正殘差。
+4. **短閉合路線：**走一個寬敞、可量測的小矩形或折返路線，回到起點標記。記錄 odom 終點與起點的位置及角度差。odom 本身會累積誤差；若誤差過大，先查輪徑、輪距、控制板回報、輪胎打滑與時間戳。
+5. **移動建圖：**在雷射外參與 TF 都確認後，低速走出新區域，觀察即時 `/map` 是否擴展、牆線是否連續、有沒有重影或突然跳動。SLAM 的 scan matching 可能掩蓋 odom 偏差，因此要保留前四步的原始 odom 結果。
+6. **閉環與存圖：**沿不同路線返回先前掃過的區域，觀察新舊牆線是否對齊、地圖是否一致；只靠靜止地圖或一次往返不能證明閉環可靠。最後先停車，再依第 5 節儲存地圖並檢查輸出的 YAML 與影像。
+
+如果使用 `/cmd_vel` 做測試，先確認只有預期的一個速度來源；bridge 的速度命令逾時設定為 0.5 秒，單次 `ros2 topic pub --once` 無法維持移動。測試時保持急停可用，先停速度來源、確認車已停，再停止 SLAM 或 bridge。
+
+確認 `ros2 topic info /cmd_vel` 顯示沒有其他 publisher、車前方留有空間後，可在已載入環境的容器終端用下列命令以約 0.05 m/s 前進；**看地面 1 m 標記，到達即按 Ctrl-C**，不要只靠時間估算距離：
+
+```bash
+ros2 topic pub --rate 10 /cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.05}, angular: {z: 0.0}}'
+```
+
+接著明確發送零速度，確認車已停穩，再記錄測試後的 `/odom`：
+
+```bash
+ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.0}, angular: {z: 0.0}}'
+ros2 topic echo /odom --once --field pose.pose
+```

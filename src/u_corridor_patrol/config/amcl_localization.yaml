@@ -1,0 +1,14 @@
+amcl:
+  ros__parameters:
+    use_sim_time: false
+    base_frame_id: base_link
+    odom_frame_id: odom
+    global_frame_id: map
+    scan_topic: /x10/scan
+    map_topic: /map
+    robot_model_type: nav2_amcl::DifferentialMotionModel
+    set_initial_pose: false
+    always_reset_initial_pose: true
+    tf_broadcast: true
+    update_min_d: 0.05
+    update_min_a: 0.05
